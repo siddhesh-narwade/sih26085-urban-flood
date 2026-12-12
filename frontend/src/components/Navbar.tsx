@@ -42,9 +42,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="font-extrabold text-[15px] tracking-[0.12em] text-slate-100">
               URBAN FLOOD NOWCASTING
             </span>
-            <span className="text-[9px] uppercase font-bold tracking-[0.16em] px-2 py-1 rounded-md bg-cyan-400/10 text-cyan-300 border border-cyan-300/20">
-              SIH 26085
-            </span>
           </div>
           <p className="text-[10px] text-slate-400 flex items-center space-x-1 font-mono mt-1">
             <span>MoES / NCMRWF</span>

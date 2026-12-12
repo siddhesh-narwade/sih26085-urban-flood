@@ -19,6 +19,24 @@ import {
 } from '../types';
 import { MosdacStatus } from '../services/api';
 
+type DepthBandId = 'PASSABLE' | 'CAUTION' | 'HAZARDOUS' | 'SEVERE' | 'SUBMERGED';
+
+const getDepthBand = (depthCm: number): DepthBandId => {
+  if (depthCm <= 5) return 'PASSABLE';
+  if (depthCm <= 15) return 'CAUTION';
+  if (depthCm <= 30) return 'HAZARDOUS';
+  if (depthCm <= 50) return 'SEVERE';
+  return 'SUBMERGED';
+};
+
+const depthBands: Array<{ id: DepthBandId; label: string; range: string }> = [
+  { id: 'PASSABLE', label: 'Passable', range: '0–5 cm' },
+  { id: 'CAUTION', label: 'Caution', range: '5–15 cm' },
+  { id: 'HAZARDOUS', label: 'Hazardous', range: '15–30 cm' },
+  { id: 'SEVERE', label: 'Severe hazard', range: '30–50 cm' },
+  { id: 'SUBMERGED', label: 'Submerged road', range: '>50 cm' }
+];
+
 interface MapViewProps {
   roadsGeoJSON: any;
   drainageNodesGeoJSON: any;
@@ -63,6 +81,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const [showRadar, setShowRadar] = useState<boolean>(true);
   const [showPOIs, setShowPOIs] = useState<boolean>(true);
   const [showRoute, setShowRoute] = useState<boolean>(true);
+  const [activeDepthBand, setActiveDepthBand] = useState<DepthBandId | null>(null);
   const [basemapStyle, setBasemapStyle] = useState<string>('esri_satellite');
 
   const TILE_PROVIDERS: Record<string, { name: string; url: string; options: L.TileLayerOptions }> = {
@@ -182,12 +201,13 @@ export const MapView: React.FC<MapViewProps> = ({
         const simData = roadsState[roadId];
         const depth = simData ? simData.water_depth_cm : 0.0;
         const color = getDepthColor(depth);
+        const isFocusedDepth = !activeDepthBand || getDepthBand(depth) === activeDepthBand;
         const weight = depth > 15.0 ? 7 : (feature?.properties?.road_type === 'arterial' ? 5 : 3.5);
 
         return {
           color: color,
-          weight: weight,
-          opacity: 0.9,
+          weight: isFocusedDepth && activeDepthBand ? weight + 2 : weight,
+          opacity: isFocusedDepth ? 0.96 : 0.12,
           lineCap: 'round',
           lineJoin: 'round'
         };
@@ -219,7 +239,7 @@ export const MapView: React.FC<MapViewProps> = ({
     }).addTo(mapInstanceRef.current);
 
     roadsLayerRef.current = roadsLayer;
-  }, [roadsGeoJSON, currentStep, showStreets, onSelectRoad]);
+  }, [roadsGeoJSON, currentStep, showStreets, activeDepthBand, onSelectRoad]);
 
   // 3. Render & Update Drainage Pipes and Nodes
   useEffect(() => {
@@ -617,6 +637,16 @@ export const MapView: React.FC<MapViewProps> = ({
     }
   }, [selectedRoute, showRoute]);
 
+  // Count roads in each depth band for current step
+  const roadDepthCounts = depthBands.reduce<Record<DepthBandId, number>>((counts, band) => {
+    counts[band.id] = 0;
+    return counts;
+  }, {} as Record<DepthBandId, number>);
+
+  Object.values(currentStep?.roads || {}).forEach((road) => {
+    roadDepthCounts[getDepthBand(road.water_depth_cm)] += 1;
+  });
+
   return (
     <div className="relative w-full h-full">
       <div ref={mapContainerRef} className="w-full h-full z-0" />
@@ -800,33 +830,53 @@ export const MapView: React.FC<MapViewProps> = ({
       )}
 
       {/* Floating Depth Legend */}
-      <div className="absolute bottom-6 right-4 z-10 bg-[#0f172a]/90 backdrop-blur-md border border-slate-800 rounded-xl p-3 shadow-2xl text-[11px] font-mono space-y-1.5">
-        <div className="font-bold text-slate-300 mb-1">Inundation Depth Legend</div>
-        <div className="flex items-center space-x-2">
-          <div className="w-3 h-3 rounded-full bg-[#10b981]" />
-          <span className="text-slate-400">0 – 5 cm (Passable)</span>
+      <section className="depth-legend-panel" aria-label="Inundation depth profile">
+        <div className="depth-legend-heading">
+          <div>
+            <span className="depth-legend-pulse" />
+            <strong>INUNDATION PROFILE</strong>
+          </div>
+          <small>{activeDepthBand ? 'FILTER ACTIVE' : 'LIVE DEPTH'}</small>
         </div>
-        <div className="flex items-center space-x-2">
-          <div className="w-3 h-3 rounded-full bg-[#f59e0b]" />
-          <span className="text-slate-400">5 – 15 cm (Caution)</span>
+
+        <div className="depth-band-controls">
+          {depthBands.map((band) => (
+            <button
+              key={band.id}
+              type="button"
+              className={`depth-band-button depth-band-${band.id.toLowerCase()} ${activeDepthBand === band.id ? 'is-active' : ''}`}
+              aria-pressed={activeDepthBand === band.id}
+              title={`${band.range} · ${band.label}`}
+              onClick={() => setActiveDepthBand((active) => active === band.id ? null : band.id)}
+            >
+              <span className="depth-band-swatch"><i /></span>
+              <span className="depth-band-label">
+                <strong>{band.range}</strong>
+                <small>{band.label}</small>
+              </span>
+              <span className="depth-band-count">{roadDepthCounts[band.id]}</span>
+            </button>
+          ))}
         </div>
-        <div className="flex items-center space-x-2">
-          <div className="w-3 h-3 rounded-full bg-[#f97316]" />
-          <span className="text-slate-400">15 – 30 cm (Hazardous)</span>
+
+        <div className="depth-legend-footer">
+          <button
+            type="button"
+            className={`depth-drain-toggle ${showDrainage ? 'is-active' : ''}`}
+            aria-pressed={showDrainage}
+            onClick={() => setShowDrainage((visible) => !visible)}
+          >
+            <span className="depth-drain-cube" />
+            <span>Drainage surcharge</span>
+            <strong>{showDrainage ? 'ON' : 'OFF'}</strong>
+          </button>
+          {activeDepthBand && (
+            <button type="button" className="depth-reset-filter" onClick={() => setActiveDepthBand(null)}>
+              Show all
+            </button>
+          )}
         </div>
-        <div className="flex items-center space-x-2">
-          <div className="w-3 h-3 rounded-full bg-[#ef4444]" />
-          <span className="text-slate-400">30 – 50 cm (Severe Hazard)</span>
-        </div>
-        <div className="flex items-center space-x-2">
-          <div className="w-3 h-3 rounded-full bg-[#a855f7]" />
-          <span className="text-slate-400">&gt; 50 cm (Submerged Road)</span>
-        </div>
-        <div className="pt-1.5 border-t border-slate-800 flex items-center space-x-2">
-          <div className="w-3 h-3 rounded-full bg-[#ec4899]" />
-          <span className="text-pink-400 font-bold">Static Drain Surcharge</span>
-        </div>
-      </div>
+      </section>
     </div>
   );
 };

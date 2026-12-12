@@ -10,6 +10,7 @@ import { ProvenanceModal } from './components/ProvenanceModal';
 import { AlertsFeed } from './components/AlertsFeed';
 import { AnalyticsView } from './components/AnalyticsView';
 import { CursorTrail } from './components/CursorTrail';
+import { StreetRiskCrossSection } from './components/StreetRiskCrossSection';
 import { api } from './services/api';
 import { MosdacStatus } from './services/api';
 import { SimulationResult, RoutePlanResponse, TimelineStep } from './types';
@@ -33,6 +34,8 @@ export const App: React.FC = () => {
   const [scenarios, setScenarios] = useState<Record<string, any>>({});
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(4); // Default to t=40 min (peak)
   const [selectedRoadId, setSelectedRoadId] = useState<string | null>(null);
+  const [riskSeverityFilter, setRiskSeverityFilter] = useState<'ALL' | 'CRITICAL' | 'HIGH' | 'MODERATE'>('ALL');
+  const [focusedRiskRoadId, setFocusedRiskRoadId] = useState<string | null>(null);
   const [selectedRoute, setSelectedRoute] = useState<RoutePlanResponse | null>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
 
@@ -78,6 +81,8 @@ export const App: React.FC = () => {
   const sortedRoads = [...roadStats].sort((a, b) => b.water_depth_cm - a.water_depth_cm);
 
   const highestRiskRoads = sortedRoads.filter((r) => r.water_depth_cm > 5.0);
+  const riskRoads = highestRiskRoads.filter((road) => riskSeverityFilter === 'ALL' || road.risk_level === riskSeverityFilter);
+  const focusedRiskRoad = sortedRoads.find((road) => road.road_id === focusedRiskRoadId) || riskRoads[0] || highestRiskRoads[0] || null;
   const surchargedNodesCount = currentStep
     ? Object.values(currentStep.drainage_nodes || {}).filter((n) => n.is_surcharged).length
     : 0;
@@ -211,7 +216,7 @@ export const App: React.FC = () => {
                 </div>
 
                 {/* Street Inundation Depth Table */}
-                <div className="command-panel p-4 space-y-3 flex-1 flex flex-col min-h-[220px]">
+                <div className="command-panel p-4 space-y-3 flex-1 flex flex-col min-h-[220px] high-risk-console">
                   <div className="flex items-center justify-between">
                     <h4 className="font-bold text-xs uppercase tracking-wider text-slate-300 font-mono flex items-center space-x-1.5">
                       <Droplets className="w-3.5 h-3.5 text-sky-400" />
@@ -222,12 +227,24 @@ export const App: React.FC = () => {
                     </span>
                   </div>
 
+                  <div className="risk-severity-filters" aria-label="Filter streets by risk level">
+                    {(['ALL', 'CRITICAL', 'HIGH', 'MODERATE'] as const).map((level) => {
+                      const count = level === 'ALL' ? highestRiskRoads.length : highestRiskRoads.filter((road) => road.risk_level === level).length;
+                      return <button key={level} type="button" className={`risk-severity-filter risk-filter-${level.toLowerCase()} ${riskSeverityFilter === level ? 'is-active' : ''}`} aria-pressed={riskSeverityFilter === level} onClick={() => { setRiskSeverityFilter(level); const nextRoad = level === 'ALL' ? highestRiskRoads[0] : highestRiskRoads.find((road) => road.risk_level === level); setFocusedRiskRoadId(nextRoad?.road_id ?? null); }}><span>{level}</span><strong>{count}</strong></button>;
+                    })}
+                  </div>
+
+                  <StreetRiskCrossSection road={focusedRiskRoad} timeMinute={currentStep?.time_minute || 0} />
+
                   <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
-                    {sortedRoads.map((road) => (
-                      <div
+                    {riskRoads.map((road) => (
+                      <button
                         key={road.road_id}
-                        onClick={() => setSelectedRoadId(road.road_id)}
-                        className="p-2.5 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-slate-800/80 cursor-pointer transition-all flex items-center justify-between group"
+                        type="button"
+                        onMouseEnter={() => setFocusedRiskRoadId(road.road_id)}
+                        onFocus={() => setFocusedRiskRoadId(road.road_id)}
+                        onClick={() => { setFocusedRiskRoadId(road.road_id); setSelectedRoadId(road.road_id); }}
+                        className={`risk-segment-row p-2.5 rounded-xl bg-slate-900/70 hover:bg-slate-800/80 border border-slate-800/80 cursor-pointer transition-all flex items-center justify-between group ${focusedRiskRoad?.road_id === road.road_id ? 'is-focused' : ''}`}
                       >
                         <div className="space-y-0.5">
                           <div className="text-xs font-semibold text-slate-200 group-hover:text-sky-300 transition-colors truncate max-w-[170px]">
@@ -250,8 +267,9 @@ export const App: React.FC = () => {
                             {road.risk_level}
                           </div>
                         </div>
-                      </div>
+                      </button>
                     ))}
+                    {!riskRoads.length && <div className="risk-empty-state">No {riskSeverityFilter.toLowerCase()} street segments at this forecast step.</div>}
                   </div>
                 </div>
 
