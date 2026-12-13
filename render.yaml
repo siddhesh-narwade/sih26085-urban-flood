@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: sih26085-urban-flood-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/data/health
+    envVars:
+      - key: DEMO_MODE
+        value: "true"

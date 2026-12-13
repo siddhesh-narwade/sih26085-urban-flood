@@ -158,6 +158,7 @@ All 10 physical axioms are validated and pass 100% in automated CI (`tests/test_
 
 ## 📂 Documentation Links
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md) — Comprehensive technical design
+- [VERCEL_DEPLOYMENT.md](docs/VERCEL_DEPLOYMENT.md) — Deploy the frontend to Vercel and backend to Render
 - [DATA_SOURCES.md](docs/DATA_SOURCES.md) — Data provenance & metadata
 - [SCIENTIFIC_ASSUMPTIONS.md](docs/SCIENTIFIC_ASSUMPTIONS.md) — Hydraulic & hydrologic formulas
 - [API.md](docs/API.md) — Full REST API specifications
